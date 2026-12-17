@@ -3,6 +3,8 @@ name: android-apk
 # 安卓接收端 APK：从 fork 的 zh-cn 分支取源码（那边才是源码仓库），在这里构建，再把 APK
 # 与三个单文件页面一起挂到 Release。之所以在这里跑：fork 仓库的 Actions 默认不启用，而本仓库
 # 是新建的普通仓库、Actions 默认开着。
+#
+# 只在工作流文件本身变动或手动触发时跑，避免改 README 这类提交也跟着重打包。
 on:
   push:
     branches: [main]
@@ -17,68 +19,44 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     env:
-      # AGP 8.5.2 不支持 Gradle 9，runner 自带的 9.x 用不了，这里固定 8.7
+      # AGP 8.5.2 不支持 Gradle 9，runner 自带的 9.x 用不了，这里固定 8.7。
+      # runner 镜像自带的 ANDROID_HOME 已含 platform 35 与 build-tools 35.0.0，
+      # 所以不用 android-actions/setup-android（那个 action 在这里会失败）。
       GRADLE_VERSION: "8.7"
     steps:
       - name: 取本仓库（三个单文件页面）
-        id: self
         uses: actions/checkout@v4
         with:
           path: site
 
       - name: 取安卓工程源码
-        id: src
         uses: actions/checkout@v4
         with:
           repository: feitianyul/decimen-optical-transfer
           ref: zh-cn
           path: src
 
-      - name: JDK 17
-        id: java
-        uses: actions/setup-java@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      # runner 镜像已自带 Android SDK（platform 35 / build-tools 都在），
-      # 只用自检，不用 setup-android。
-      - name: Android SDK 自检
-        id: sdk
-        run: |
-          set -eux
-          echo "ANDROID_HOME=$ANDROID_HOME"
-          ls "$ANDROID_HOME/platforms" | tail -6
-          ls "$ANDROID_HOME/build-tools" | tail -6
-          if [ ! -d "$ANDROID_HOME/platforms/android-35" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
-            SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
-            [ -d "$ANDROID_HOME/platforms/android-35" ] || yes | "$SM" "platforms;android-35" || true
-            [ -d "$ANDROID_HOME/build-tools/35.0.0" ] || yes | "$SM" "build-tools;35.0.0" || true
-          fi
-
       - name: 下载 Gradle 8.7
-        id: gradle
         run: |
           set -eux
           curl -fsSL -o /tmp/gradle.zip "https://services.gradle.org/distributions/gradle-$GRADLE_VERSION-bin.zip"
           unzip -q /tmp/gradle.zip -d /opt
           echo "/opt/gradle-$GRADLE_VERSION/bin" >> "$GITHUB_PATH"
-          /opt/gradle-$GRADLE_VERSION/bin/gradle --version | head -6
 
       - name: 同步接收端页面进 assets
-        id: sync
         working-directory: src/android
         run: sh sync-assets.sh
 
       - name: 构建 debug APK
-        id: build
         working-directory: src/android
-        run: |
-          set -o pipefail
-          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
+        run: gradle assembleDebug --no-daemon
 
       - name: 规范产物名与校验和
-        id: pack
         run: |
           set -eux
           apk=$(find src/android/app/build/outputs/apk/debug -name '*.apk' | head -1)
@@ -90,9 +68,7 @@ jobs:
           cp site/release/optical-transfer-sender-min.html out/
           (cd out && sha256sum ./* > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
-      - name: 挂到 Release
-        id: rel
-        uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: android-0.1.0
           name: 安卓接收端 0.1.0
@@ -112,39 +88,3 @@ jobs:
 
             校验：见 `SHA256SUMS.txt`。
           files: out/*
-
-      # 没有 Actions 日志权限时也能定位失败：逐步 outcome + 构建日志尾部回写进仓库
-      - name: 回写诊断
-        if: always()
-        run: |
-          {
-            echo "# CI 诊断（自动生成）"
-            echo
-            echo "run ${{ github.run_id }} attempt ${{ github.run_attempt }}，job ${{ job.status }}"
-            echo
-            echo "## 逐步结果"
-            echo '```'
-            echo "self=${{ steps.self.outcome }} src=${{ steps.src.outcome }} java=${{ steps.java.outcome }} sdk=${{ steps.sdk.outcome }} gradle=${{ steps.gradle.outcome }} sync=${{ steps.sync.outcome }} build=${{ steps.build.outcome }} pack=${{ steps.pack.outcome }} rel=${{ steps.rel.outcome }}"
-            echo '```'
-            echo "## 版本"
-            echo '```'
-            java -version 2>&1 || true
-            gradle --version 2>&1 | head -8 || true
-            echo "ANDROID_HOME=$ANDROID_HOME"
-            ls "${ANDROID_HOME:-/nonexistent}/build-tools" 2>/dev/null || true
-            echo '```'
-            echo "## build.log 尾部"
-            echo '```'
-            tail -c 8000 /tmp/build.log 2>/dev/null || echo "(无 /tmp/build.log)"
-            echo '```'
-            echo "## out"
-            echo '```'
-            ls -l out 2>/dev/null || echo "(无 out)"
-            echo '```'
-          } > site/ci-diag.md
-          cd site
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ci-diag.md
-          git commit -m "ci: 回写诊断 [skip ci]" || exit 0
-          git push
