@@ -41,9 +41,20 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: 安装 Android SDK
+      # runner 镜像已自带 Android SDK（platform 35 / build-tools 都在），
+      # 只用自检，不用 setup-android。
+      - name: Android SDK 自检
         id: sdk
-        uses: android-actions/setup-android@v3
+        run: |
+          set -eux
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          ls "$ANDROID_HOME/platforms" | tail -6
+          ls "$ANDROID_HOME/build-tools" | tail -6
+          if [ ! -d "$ANDROID_HOME/platforms/android-35" ] || [ ! -d "$ANDROID_HOME/build-tools/35.0.0" ]; then
+            SM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+            [ -d "$ANDROID_HOME/platforms/android-35" ] || yes | "$SM" "platforms;android-35" || true
+            [ -d "$ANDROID_HOME/build-tools/35.0.0" ] || yes | "$SM" "build-tools;35.0.0" || true
+          fi
 
       - name: 下载 Gradle 8.7
         id: gradle
@@ -120,7 +131,6 @@ jobs:
             java -version 2>&1 || true
             gradle --version 2>&1 | head -8 || true
             echo "ANDROID_HOME=$ANDROID_HOME"
-            ls "${ANDROID_HOME:-/nonexistent}/platforms" 2>/dev/null || true
             ls "${ANDROID_HOME:-/nonexistent}/build-tools" 2>/dev/null || true
             echo '```'
             echo "## build.log 尾部"
