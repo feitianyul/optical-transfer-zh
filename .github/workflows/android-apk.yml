@@ -1,8 +1,8 @@
 name: android-apk
 
-# 安卓接收端 APK：从 fork 的 zh-cn 分支取源码（那边才是源码仓库），在这里构建并把
-# APK 与三个单文件页面一起挂到 Release。在这里跑是因为 fork 仓库的 Actions 默认不启用，
-# 而本仓库是新建的普通仓库、Actions 默认开着。
+# 安卓接收端 APK：从 fork 的 zh-cn 分支取源码（那边才是源码仓库），在这里构建，再把 APK
+# 与三个单文件页面一起挂到 Release。之所以在这里跑：fork 仓库的 Actions 默认不启用，而本仓库
+# 是新建的普通仓库、Actions 默认开着。
 on:
   push:
     branches: [main]
@@ -17,6 +17,12 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
+      # 本仓库（下载页）自己也要 checkout，否则 release/*.html 不存在
+      - name: 取本仓库（三个单文件页面）
+        uses: actions/checkout@v4
+        with:
+          path: site
+
       - name: 取安卓工程源码
         uses: actions/checkout@v4
         with:
@@ -41,14 +47,18 @@ jobs:
 
       - name: 构建 debug APK
         working-directory: src/android
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleDebug --no-daemon --stacktrace
 
       - name: 规范产物名与校验和
         run: |
+          set -eux
+          apk=$(find src/android/app/build/outputs/apk/debug -name '*.apk' | head -1)
+          test -n "$apk"
           mkdir -p out
-          cp src/android/app/build/outputs/apk/debug/app-debug.apk \
-             out/optical-transfer-receiver-android-0.1.0.apk
-          cp release/*.html out/
+          cp "$apk" out/optical-transfer-receiver-android-0.1.0.apk
+          cp site/release/optical-transfer-receiver.html out/
+          cp site/release/optical-transfer-sender.html out/
+          cp site/release/optical-transfer-sender-min.html out/
           (cd out && sha256sum ./* > SHA256SUMS.txt && cat SHA256SUMS.txt)
 
       - uses: softprops/action-gh-release@v2
@@ -56,18 +66,18 @@ jobs:
           tag_name: android-0.1.0
           name: 安卓接收端 0.1.0
           body: |
-            安卓接收端（只做接收），装在手机上的那个 WebView 外壳，里面就是 `release/optical-transfer-receiver.html` 本身。
+            安卓接收端（只做接收）：装在手机上的 WebView 外壳，里面就是 `release/optical-transfer-receiver.html` 本身。
 
             **装哪个**
             - 手机：`optical-transfer-receiver-android-0.1.0.apk`（安卓 8.0 / API 26 起，只申请摄像头权限）
             - 电脑：三个单文件页面任选，浏览器直接打开，无需服务器
-              - `optical-transfer-receiver.html` — 接收端（扫码收文件）
-              - `optical-transfer-sender.html` — 完整发送端（网格 1/4/9、每帧字节可调）
-              - `optical-transfer-sender-min.html` — 极简发送端（10 KB 以内）
+              - `optical-transfer-receiver.html` — 接收端（摄像头/屏采集 → 解码还原文件）
+              - `optical-transfer-sender.html` — 完整发送端（网格 1/4/9、每帧字节 500–2953 可调）
+              - `optical-transfer-sender-min.html` — 极简发送端（ 10 KB 以内）
 
-            **用法**：电脑上开发送端，手机装 APK 后打开摄像头对着电脑屏幕；反过来也可以——手机当屏、电脑接收。
+            **用法**：电脑上开发送端，手机装 APK 后打开摄像头对着电脑屏幕；反过来（手机当屏、电脑接收）也能用，但吞吐差很多。
 
-            这个 APK 用 CI 的 debug 证书签名（所以 CI 不需要存任何私钥）；源码在 fork 仓库的 `zh-cn` 分支 `android/` 目录，可自行复现构建。
+            这个 APK 由 CI 构建、用 debug 证书签名（所以仓库里不存任何私钥）；源码在 fork 仓库 `zh-cn` 分支的 `android/` 目录，可自行复现。未经真机验证，遇到问题请提 issue。
 
             校验：见 `SHA256SUMS.txt`。
           files: out/*
