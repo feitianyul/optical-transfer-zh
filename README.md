@@ -4,15 +4,19 @@
 >
 > 修改日期：**2026-12-17**。逐文件改动见 [`CHANGES.md`](CHANGES.md)，可用 `git diff v0.5.3..zh-cn` 复核。按 AGPL-3.0-or-later 第 5 条，此处声明：本仓库修改了上游文件并新增了文件，清单与日期以该文件为准。
 
-把文件变成一串二维码动画，用屏幕播放、摄像头或视频采集卡接收，从而在两个物理隔离的设备之间传文件。本项目基于上游 [decimen-optical-transfer](https://github.com/bashalarmistalt/decimen-optical-transfer) `v0.5.3` 改造，改造目标只有三条：**能采集另一块屏、只留中英文、体积尽量小**。
+> 本仓库只作**下载页**：源码、分支与改动历史在 fork 仓库 [feitianyul/decimen-optical-transfer](https://github.com/feitianyul/decimen-optical-transfer) 的 `zh-cn` 分支（`main` 与上游保持一致）。两边内容同步。
 
-三个产物都是**单文件 HTML**，双击即可用，不需要安装、不需要联网：
+## 下载
 
-| 文件 | 体积 | 用途 |
-| --- | --- | --- |
-| `release/optical-transfer-receiver.html` | 486,235 B | 接收端。摄像头或屏幕采集 → 实时解码 → 还原文件 |
-| `release/optical-transfer-sender.html` | 105,646 B | 完整发送端。功能齐全，含 PNG/APNG/ZIP 导出、分享、中英双语 |
-| `release/optical-transfer-sender-min.html` | 9,988 B | 极简发送端。只保留「选文件 → 播出二维码」，体积是完整版的 9.5% |
+三个单文件 HTML，双击即用，不需要安装、不需要联网。点「下载」得到原始 HTML，点「查看」在浏览器里看源码：
+
+| 版本 | 体积 | 下载 | 说明 |
+| --- | --- | --- | --- |
+| 接收端 | 486,235 B | [下载](https://github.com/feitianyul/optical-transfer-zh/raw/main/release/optical-transfer-receiver.html) · [查看](https://github.com/feitianyul/optical-transfer-zh/blob/main/release/optical-transfer-receiver.html) | 摄像头或屏幕采集 → 实时解码 → 还原文件 |
+| 完整发送端 | 105,646 B | [下载](https://github.com/feitianyul/optical-transfer-zh/raw/main/release/optical-transfer-sender.html) · [查看](https://github.com/feitianyul/optical-transfer-zh/blob/main/release/optical-transfer-sender.html) | 功能齐全：PNG/APNG/ZIP 导出、分享、中英双语 |
+| 极简发送端 | 9,988 B | [下载](https://github.com/feitianyul/optical-transfer-zh/raw/main/release/optical-transfer-sender-min.html) · [查看](https://github.com/feitianyul/optical-transfer-zh/blob/main/release/optical-transfer-sender-min.html) | 只留「选文件 → 播出二维码」，体积是完整版的 9.5% |
+
+> 下载后若浏览器直接打开了页面，请右键「另存为」保存成 `.html`，或把文件拖进浏览器窗口使用。
 
 典型用法：发送端在 A 机选文件并点画布全屏 → 接收端在 B 机把输入源设为「屏幕/窗口」并共享 A 机那块屏（或接采集卡），等进度走完。
 
