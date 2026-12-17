@@ -1,0 +1,74 @@
+name: android-apk
+
+# 安卓接收端 APK：从 fork 的 zh-cn 分支取源码（那边才是源码仓库），在这里构建并把
+# APK 与三个单文件页面一起挂到 Release。在这里跑是因为 fork 仓库的 Actions 默认不启用，
+# 而本仓库是新建的普通仓库、Actions 默认开着。
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/android-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 取安卓工程源码
+        uses: actions/checkout@v4
+        with:
+          repository: feitianyul/decimen-optical-transfer
+          ref: zh-cn
+          path: src
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: android-actions/setup-android@v3
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.7"
+
+      - name: 同步接收端页面进 assets
+        working-directory: src/android
+        run: sh sync-assets.sh
+
+      - name: 构建 debug APK
+        working-directory: src/android
+        run: gradle assembleDebug --no-daemon
+
+      - name: 规范产物名与校验和
+        run: |
+          mkdir -p out
+          cp src/android/app/build/outputs/apk/debug/app-debug.apk \
+             out/optical-transfer-receiver-android-0.1.0.apk
+          cp release/*.html out/
+          (cd out && sha256sum ./* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: android-0.1.0
+          name: 安卓接收端 0.1.0
+          body: |
+            安卓接收端（只做接收），装在手机上的那个 WebView 外壳，里面就是 `release/optical-transfer-receiver.html` 本身。
+
+            **装哪个**
+            - 手机：`optical-transfer-receiver-android-0.1.0.apk`（安卓 8.0 / API 26 起，只申请摄像头权限）
+            - 电脑：三个单文件页面任选，浏览器直接打开，无需服务器
+              - `optical-transfer-receiver.html` — 接收端（扫码收文件）
+              - `optical-transfer-sender.html` — 完整发送端（网格 1/4/9、每帧字节可调）
+              - `optical-transfer-sender-min.html` — 极简发送端（10 KB 以内）
+
+            **用法**：电脑上开发送端，手机装 APK 后打开摄像头对着电脑屏幕；反过来也可以——手机当屏、电脑接收。
+
+            这个 APK 用 CI 的 debug 证书签名（所以 CI 不需要存任何私钥）；源码在 fork 仓库的 `zh-cn` 分支 `android/` 目录，可自行复现构建。
+
+            校验：见 `SHA256SUMS.txt`。
+          files: out/*
+          fail_on_unmatched_files: true
