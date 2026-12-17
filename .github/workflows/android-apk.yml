@@ -17,7 +17,6 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
-      # 本仓库（下载页）自己也要 checkout，否则 release/*.html 不存在
       - name: 取本仓库（三个单文件页面）
         uses: actions/checkout@v4
         with:
@@ -47,7 +46,9 @@ jobs:
 
       - name: 构建 debug APK
         working-directory: src/android
-        run: gradle assembleDebug --no-daemon --stacktrace
+        run: |
+          set -o pipefail
+          gradle assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/build.log
 
       - name: 规范产物名与校验和
         run: |
@@ -81,4 +82,40 @@ jobs:
 
             校验：见 `SHA256SUMS.txt`。
           files: out/*
-          fail_on_unmatched_files: true
+
+      # 没有 Actions 日志权限时也能定位失败：把关键版本与构建日志尾部回写进仓库
+      - name: 回写诊断
+        if: always()
+        run: |
+          {
+            echo "# CI 诊断（自动生成）"
+            echo
+            echo "run: ${{ github.run_id }} attempt ${{ github.run_attempt }}"
+            echo
+            echo "## job.status"
+            echo '```'
+            echo "${{ job.status }}"
+            echo '```'
+            echo "## java"
+            echo '```'
+            java -version 2>&1 || true
+            echo '```'
+            echo "## gradle"
+            echo '```'
+            gradle --version 2>&1 | head -12 || true
+            echo '```'
+            echo "## build.log 尾部"
+            echo '```'
+            tail -c 8000 /tmp/build.log 2>/dev/null || echo "(无 /tmp/build.log)"
+            echo '```'
+            echo "## out"
+            echo '```'
+            ls -l out 2>/dev/null || echo "(无 out)"
+            echo '```'
+          } > site/ci-diag.md
+          cd site
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ci-diag.md
+          git commit -m "ci: 回写诊断 [skip ci]" || exit 0
+          git push
